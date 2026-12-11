@@ -1,0 +1,27 @@
+cmake_minimum_required(VERSION 3.20)
+project(nsshell VERSION 0.1.0 LANGUAGES C)
+
+option(NSSHELL_WITH_NANOSIG "Build the nanosig timer adapter" OFF)
+
+add_library(nsshell STATIC src/nsshell.c)
+add_library(nsshell::core ALIAS nsshell)
+target_compile_features(nsshell PUBLIC c_std_11)
+target_include_directories(nsshell PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+
+if(NSSHELL_WITH_NANOSIG)
+    if(NOT TARGET nanosig)
+        message(FATAL_ERROR "Add the configured nanosig target before nsshell.")
+    endif()
+    add_library(nsshell_nanosig STATIC src/nanosig.c)
+    add_library(nsshell::nanosig ALIAS nsshell_nanosig)
+    target_link_libraries(nsshell_nanosig PUBLIC nsshell nanosig)
+endif()
+
+if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+    include(CTest)
+    if(BUILD_TESTING)
+        add_executable(nsshell_tests test/shell.c)
+        target_link_libraries(nsshell_tests PRIVATE nsshell)
+        add_test(NAME nsshell_core COMMAND nsshell_tests)
+    endif()
+endif()
