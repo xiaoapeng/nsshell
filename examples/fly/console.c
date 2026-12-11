@@ -1,64 +1,43 @@
-#include "mid/console.h"
-
+#include <nanosig/nanosig_loop.h>
+#include <nanosig/nanosig_module.h>
+#include <nanosig/ns_debug.h>
 #include <nsshell/nanosig.h>
 #include <nsshell/rtt.h>
-
-#include <string.h>
 
 static nsshell_t shell;
 static nsshell_nanosig_t input;
 
-static void write_text(nsshell_t *instance, const char *text)
+static void console_deinit(void)
 {
-    (void)nsshell_write(instance, text, strlen(text));
-}
-
-static int cmd_version(nsshell_t *instance, int argc, const char *const argv[], void *context)
-{
-    (void)argc;
-    (void)argv;
-    (void)context;
-    write_text(instance, "nsshell 0.1.0\r\n");
-    return 0;
-}
-
-static int cmd_echo(nsshell_t *instance, int argc, const char *const argv[], void *context)
-{
-    (void)context;
-    write_text(instance, "echo:");
-    for (int index = 1; index < argc; ++index) {
-        write_text(instance, " [");
-        write_text(instance, argv[index]);
-        write_text(instance, "]");
+    int status = nsshell_nanosig_deinit(&input);
+    if (status != NS_OK) {
+        ns_errln("console cleanup failed: %d", status);
+        __builtin_trap();
     }
-    write_text(instance, "\r\n");
-    return 0;
 }
 
-int console_init(ns_loop_t *loop)
+static int console_init(void)
 {
-    static const nsshell_command_t commands[] = {
-        {"version", "show the console version", cmd_version},
-        {"echo", "print the parsed arguments", cmd_echo},
-    };
-
-    if (nsshell_init(&shell, commands, sizeof(commands) / sizeof(commands[0]), NULL,
-                     nsshell_rtt_write, NULL, NULL) != 0) {
+    ns_loop_t *loop = ns_loop_get_default();
+    if (loop == NULL) {
+        return NS_E_NO_LOOP;
+    }
+    if (nsshell_init(&shell, NULL, nsshell_rtt_write, NULL, NULL) != 0) {
         return NS_E_INVAL;
     }
+
     int status = nsshell_nanosig_init(&input, loop, &shell, nsshell_rtt_read, NULL, 10000u);
-    if (status == NS_OK) {
-        status = nsshell_nanosig_start(&input);
-        if (status == NS_OK) {
-            nsshell_prompt(&shell);
-        } else {
-            (void)nsshell_nanosig_deinit(&input);
-        }
+    if (status != NS_OK) {
+        return status;
     }
-    return status;
+
+    status = nsshell_nanosig_start(&input);
+    if (status != NS_OK) {
+        console_deinit();
+        return status;
+    }
+    nsshell_prompt(&shell);
+    return NS_OK;
 }
 
-int console_deinit(void)
-{
-    return nsshell_nanosig_deinit(&input);
-}
+ns_mid_module_export(console_init, console_deinit);

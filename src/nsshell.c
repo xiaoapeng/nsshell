@@ -15,6 +15,8 @@ enum {
 
 static const char help_name[] = "help";
 static const char help_description[] = "List commands or show help for one command";
+static const nsshell_command_t *registered_commands[NSSHELL_MAX_COMMANDS];
+static size_t registered_command_count;
 
 size_t nsshell_write(nsshell_t *shell, const void *data, size_t size)
 {
@@ -71,26 +73,67 @@ static bool valid_command_name(const char *name)
     return true;
 }
 
-int nsshell_init(nsshell_t *shell, const nsshell_command_t *commands, size_t count,
-                 const char *prompt, nsshell_write_fn write, void *write_context,
-                 void *command_context)
+static const nsshell_command_t *find_command(const char *name)
 {
-    if (shell == NULL || write == NULL || (commands == NULL && count != 0)) {
+    for (size_t index = 0; index < registered_command_count; ++index) {
+        if (strcmp(name, registered_commands[index]->name) == 0) {
+            return registered_commands[index];
+        }
+    }
+    return NULL;
+}
+
+int nsshell_register_commands(const nsshell_command_t *commands, size_t count)
+{
+    if (commands == NULL || count == 0 || count > NSSHELL_MAX_COMMANDS - registered_command_count) {
         return -1;
     }
     for (size_t index = 0; index < count; ++index) {
-        if (!valid_command_name(commands[index].name) || commands[index].handler == NULL) {
+        const char *name = commands[index].name;
+        if (!valid_command_name(name) || commands[index].handler == NULL || find_command(name) != NULL) {
             return -1;
         }
         for (size_t prior = 0; prior < index; ++prior) {
-            if (strcmp(commands[index].name, commands[prior].name) == 0) {
+            if (strcmp(name, commands[prior].name) == 0) {
                 return -1;
             }
         }
     }
+    for (size_t index = 0; index < count; ++index) {
+        registered_commands[registered_command_count++] = &commands[index];
+    }
+    return 0;
+}
+
+void nsshell_unregister_commands(const nsshell_command_t *commands, size_t count)
+{
+    if (commands == NULL || count == 0 || count > registered_command_count) {
+        return;
+    }
+    for (size_t index = 0; index <= registered_command_count - count; ++index) {
+        if (registered_commands[index] != commands) {
+            continue;
+        }
+        for (size_t offset = 1; offset < count; ++offset) {
+            if (registered_commands[index + offset] != &commands[offset]) {
+                return;
+            }
+        }
+        const size_t remaining = registered_command_count - index - count;
+        memmove(&registered_commands[index], &registered_commands[index + count],
+                remaining * sizeof(registered_commands[0]));
+        registered_command_count -= count;
+        return;
+    }
+}
+
+int nsshell_init(nsshell_t *shell, const char *prompt, nsshell_write_fn write,
+                 void *write_context, void *command_context)
+{
+    if (shell == NULL || write == NULL) {
+        return -1;
+    }
     *shell = (nsshell_t){
-        .commands = commands,
-        .command_count = count,
         .prompt = prompt != NULL ? prompt : "nsshell> ",
         .write = write,
         .write_context = write_context,
@@ -149,16 +192,6 @@ static int parse_arguments(char *line, const char *argv[], const char **error)
     return argc;
 }
 
-static const nsshell_command_t *find_command(const nsshell_t *shell, const char *name)
-{
-    for (size_t index = 0; index < shell->command_count; ++index) {
-        if (strcmp(name, shell->commands[index].name) == 0) {
-            return &shell->commands[index];
-        }
-    }
-    return NULL;
-}
-
 static void print_help_entry(nsshell_t *shell, const char *name, const char *description)
 {
     write_text(shell, name);
@@ -180,8 +213,8 @@ static void command_help(nsshell_t *shell, int argc, const char *const argv[])
 {
     if (argc == 1) {
         print_help_entry(shell, help_name, help_description);
-        for (size_t index = 0; index < shell->command_count; ++index) {
-            const nsshell_command_t *command = &shell->commands[index];
+        for (size_t index = 0; index < registered_command_count; ++index) {
+            const nsshell_command_t *command = registered_commands[index];
             print_help_entry(shell, command->name, command->description);
         }
     } else if (argc != 2) {
@@ -189,7 +222,7 @@ static void command_help(nsshell_t *shell, int argc, const char *const argv[])
     } else if (strcmp(argv[1], help_name) == 0) {
         print_help_entry(shell, help_name, help_description);
     } else {
-        const nsshell_command_t *command = find_command(shell, argv[1]);
+        const nsshell_command_t *command = find_command(argv[1]);
         if (command != NULL) {
             print_help_entry(shell, command->name, command->description);
         } else {
@@ -227,7 +260,7 @@ static void execute_line(nsshell_t *shell)
     } else if (argc != 0 && strcmp(argv[0], help_name) == 0) {
         command_help(shell, argc, argv);
     } else if (argc != 0) {
-        const nsshell_command_t *command = find_command(shell, argv[0]);
+        const nsshell_command_t *command = find_command(argv[0]);
         if (command == NULL) {
             unknown_command(shell, argv[0]);
         } else {
@@ -269,8 +302,8 @@ static void complete_command(nsshell_t *shell)
     const char *first = NULL;
     size_t matches = 0;
     size_t prefix = 0;
-    for (size_t index = 0; index <= shell->command_count; ++index) {
-        const char *name = index == 0 ? help_name : shell->commands[index - 1].name;
+    for (size_t index = 0; index <= registered_command_count; ++index) {
+        const char *name = index == 0 ? help_name : registered_commands[index - 1]->name;
         if (strncmp(name, shell->line, shell->length) != 0) {
             continue;
         }

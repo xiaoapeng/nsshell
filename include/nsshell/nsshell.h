@@ -11,7 +11,8 @@ extern "C" {
 
 enum {
     NSSHELL_LINE_CAPACITY = 128,
-    NSSHELL_MAX_ARGS = 12
+    NSSHELL_MAX_ARGS = 12,
+    NSSHELL_MAX_COMMANDS = 32
 };
 
 typedef struct nsshell nsshell_t;
@@ -25,10 +26,8 @@ typedef struct {
     nsshell_command_fn handler;
 } nsshell_command_t;
 
-/* The caller owns the instance, command table, prompt, and callback contexts. */
+/* The caller owns the instance, prompt, and callback contexts. */
 struct nsshell {
-    const nsshell_command_t *commands;
-    size_t command_count;
     const char *prompt;
     nsshell_write_fn write;
     void *write_context;
@@ -44,13 +43,22 @@ struct nsshell {
 };
 
 /*
- * Initialize without output. A NULL prompt selects "nsshell> ".
- * Names are unique and "help" is reserved. Returns 0 on success, -1 for
- * invalid arguments. The supplied table and strings must remain available
- * for the life of the instance. No allocation or runtime setup is needed.
+ * Register a nonempty array for all shell instances. Keep the array and its
+ * strings alive and immutable until unregistering it. Names are unique and
+ * "help" is reserved. Returns 0 on success or -1 on invalid input, a duplicate
+ * name, or exhausted capacity. A rejected array leaves the registry unchanged.
+ * Serialize registration and removal with nsshell_feed() on all instances.
  */
-int nsshell_init(nsshell_t *shell, const nsshell_command_t *commands,
-                 size_t count, const char *prompt, nsshell_write_fn write,
+int nsshell_register_commands(const nsshell_command_t *commands, size_t count);
+
+/* Pass the same array and count as registration. An absent array has no effect. */
+void nsshell_unregister_commands(const nsshell_command_t *commands, size_t count);
+
+/*
+ * Initialize without output. A NULL prompt selects "nsshell> ".
+ * Returns 0 on success or -1 on invalid arguments.
+ */
+int nsshell_init(nsshell_t *shell, const char *prompt, nsshell_write_fn write,
                  void *write_context, void *command_context);
 
 void nsshell_prompt(nsshell_t *shell);
