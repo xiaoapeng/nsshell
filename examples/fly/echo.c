@@ -4,11 +4,8 @@
 static int cmd_echo(nsshell_t *shell, int argc, const char *const argv[], void *context)
 {
     (void)context;
-    if (nsshell_printf(shell, "echo:") < 0) {
-        return -1;
-    }
     for (int index = 1; index < argc; ++index) {
-        if (nsshell_printf(shell, " [%s]", argv[index]) < 0) {
+        if (nsshell_printf(shell, "%s%s", index == 1 ? "" : " ", argv[index]) < 0) {
             return -1;
         }
     }
@@ -16,7 +13,7 @@ static int cmd_echo(nsshell_t *shell, int argc, const char *const argv[], void *
 }
 
 static const nsshell_command_t commands[] = {
-    {.name = "echo", .description = "print the parsed arguments", .handler = cmd_echo},
+    {.name = "echo", .description = "print arguments separated by spaces", .handler = cmd_echo},
 };
 
 static int echo_init(void)
