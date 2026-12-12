@@ -24,4 +24,6 @@ ctest --test-dir build --output-on-failure
 
 先提供 `nanosig` CMake 目标，再设置 `NSSHELL_WITH_NANOSIG=ON` 并添加 nsshell 子目录。应用链接 `nsshell::nanosig`，将会话、非阻塞读取回调和现有 `ns_loop_t` 交给 `nsshell_nanosig_init()`，然后调用 `nsshell_nanosig_start()`。适配器每次定时回调最多读取 32 字节。
 
+链接 `nsshell::nanosig` 后，命令可用 `<nsshell/nanosig.h>` 里的 `nsshell_printf(shell, "value=%d\r\n", value)` 输出。它用 nanosig 的流格式化，并通过当前会话的写回调发送。成功返回终端实际接收的字节数。参数无效或写入中断时返回 `-1`，已发送的内容会保留。单次格式化输出的字节数须在 `int` 范围内。格式支持和平台限制沿用 nanosig，例如裸机后端会省略需要超过 16 个数字的整数转换。用法见 [`echo` 命令](examples/fly/echo.c)。
+
 在同一个 loop 线程初始化和清理。在 loop 销毁前调用 `nsshell_nanosig_deinit()`，适配器存储需要保留到待处理回调排空或 loop 销毁。参见 [头文件契约](include/nsshell/nanosig.h) 和 [FLY RTT 示例](examples/fly/console.c)。

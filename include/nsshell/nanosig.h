@@ -47,6 +47,16 @@ int nsshell_nanosig_stop(nsshell_nanosig_t *adapter);
  */
 int nsshell_nanosig_deinit(nsshell_nanosig_t *adapter);
 
+/*
+ * Format text with nanosig and write it through the given shell's transport.
+ * Returns the number of bytes accepted by the transport, or -1 on invalid
+ * input or a transport write that cannot complete. A failure can leave an
+ * already accepted prefix in the terminal.
+ * Output length must fit in int. Conversions and platform limits follow nanosig.
+ * Call from the shell's owning execution context, as with nsshell_write().
+ */
+int nsshell_printf(nsshell_t *shell, const char *format, ...);
+
 #ifdef __cplusplus
 }
 #endif

@@ -1,24 +1,18 @@
-#include <string.h>
-
 #include <nanosig/nanosig_module.h>
-#include <nsshell/nsshell.h>
-
-static void write_text(nsshell_t *shell, const char *text)
-{
-    (void)nsshell_write(shell, text, strlen(text));
-}
+#include <nsshell/nanosig.h>
 
 static int cmd_echo(nsshell_t *shell, int argc, const char *const argv[], void *context)
 {
     (void)context;
-    write_text(shell, "echo:");
-    for (int index = 1; index < argc; ++index) {
-        write_text(shell, " [");
-        write_text(shell, argv[index]);
-        write_text(shell, "]");
+    if (nsshell_printf(shell, "echo:") < 0) {
+        return -1;
     }
-    write_text(shell, "\r\n");
-    return 0;
+    for (int index = 1; index < argc; ++index) {
+        if (nsshell_printf(shell, " [%s]", argv[index]) < 0) {
+            return -1;
+        }
+    }
+    return nsshell_printf(shell, "\r\n") < 0 ? -1 : 0;
 }
 
 static const nsshell_command_t commands[] = {
